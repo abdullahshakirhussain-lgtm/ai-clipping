@@ -207,8 +207,10 @@ const EnvSchema = z.object({
   REDDIT_CLIENT_ID: z.string().optional().default(""),
   REDDIT_CLIENT_SECRET: z.string().optional().default(""),
   REDDIT_USER_AGENT: z.string().default("clipfactory/1.0"),
-  /** Comma-separated subreddits to watch (without "r/"). */
-  DISCOVERY_SUBREDDITS: z.string().default("PublicFreakout,nextfuckinglevel,sports,funny,Damnthatsinteresting"),
+  /** Comma-separated subreddits to watch (without "r/"). Default tuned for the
+   *  GTA 6 launch: streamer clips + GTA + gaming feeds that spike with launch
+   *  moments. Override DISCOVERY_SUBREDDITS on the host to retarget any time. */
+  DISCOVERY_SUBREDDITS: z.string().default("GTA6,GTA,LivestreamFail,GamingClips,gaming"),
   DISCOVERY_POLL_MIN: z.coerce.number().min(1).default(15),
   DISCOVERY_MAX_AGE_H: z.coerce.number().min(1).default(24),
 
