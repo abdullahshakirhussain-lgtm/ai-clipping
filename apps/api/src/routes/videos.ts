@@ -122,6 +122,33 @@ export const videoRoutes: RouteModule = (app, { container }): void => {
       });
     },
   );
+
+  // Ingest straight from a video URL (YouTube / Twitch VOD / etc). Reuses the same
+  // yt-dlp download + detect pipeline as an upload — just hand it a link. The key
+  // path for riding a launch: clip any big stream the moment it's up.
+  app.post(
+    "/videos/url",
+    {
+      schema: {
+        tags: ["videos"],
+        body: z.object({
+          url: z.string().url(),
+          campaignId: z.string().optional(),
+          captionStyle: z.enum(["bold-center", "yellow-pop", "clean-bottom"]).optional(),
+          captionPosition: z.enum(["top", "middle", "bottom"]).optional(),
+          reframe: z.boolean().optional(),
+          autoEnhance: z.boolean().optional(),
+          subtitlesOnly: z.boolean().optional(),
+          untouched: z.boolean().optional(),
+          commentaryMode: z.enum(["off", "intro_outro", "interject", "full"]).optional(),
+          category: z.string().max(60).optional(),
+          context: z.string().max(500).optional(),
+        }),
+        response: { 200: z.object({ sourceVideoId: z.string() }) },
+      },
+    },
+    (req) => svc.ingestUrl(req.body),
+  );
 };
 
 interface MultipartFile {

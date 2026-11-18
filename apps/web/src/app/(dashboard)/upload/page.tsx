@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { apiUpload, revalidateAll, useCategories, useVideos, type SourceVideoDto } from "@/lib/api";
+import { apiSend, apiUpload, revalidateAll, useCategories, useVideos, type SourceVideoDto } from "@/lib/api";
 import { Button, Card, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { timeAgo } from "@/lib/format";
 
@@ -72,6 +72,39 @@ export default function UploadPage() {
   // Per-video, not a remembered setting: context describes THIS upload
   // ("Andrew Tate on the Fresh&Fit podcast"), so it clears after each one.
   const [context, setContext] = useState("");
+  // Clip straight from a link (YouTube / Twitch VOD) — same settings, no file.
+  const [url, setUrl] = useState("");
+  const [urlBusy, setUrlBusy] = useState(false);
+  const [urlMsg, setUrlMsg] = useState<string | null>(null);
+
+  async function submitUrl() {
+    const link = url.trim();
+    if (!link) return;
+    setUrlBusy(true);
+    setUrlMsg(null);
+    try {
+      await apiSend<{ sourceVideoId: string }>("/videos/url", "POST", {
+        url: link,
+        captionStyle: style,
+        captionPosition: position,
+        reframe,
+        autoEnhance,
+        subtitlesOnly,
+        untouched,
+        commentaryMode,
+        category: category || undefined,
+        context: context.trim() ? context.trim().slice(0, 500) : undefined,
+      });
+      setUrl("");
+      setContext("");
+      setUrlMsg("Sent to the pipeline — track it in the Video Queue.");
+      await revalidateAll();
+    } catch (err) {
+      setUrlMsg(err instanceof Error ? err.message : "Couldn't fetch that link");
+    } finally {
+      setUrlBusy(false);
+    }
+  }
   // Untouched renders as-is, so framing/SFX genuinely cannot apply — show that
   // rather than letting the toggles look active while being ignored.
   const effectsDisabled = untouched;
@@ -232,6 +265,27 @@ export default function UploadPage() {
             style={{ borderColor: context.trim() ? "var(--primary)" : "var(--border)" }}
           />
         </label>
+        <div className="mb-4 p-3 rounded-lg surface-2 border" style={{ borderColor: url.trim() ? "var(--primary)" : "var(--border)" }}>
+          <span className="block text-xs mb-1.5 font-medium">Clip from a link (YouTube / Twitch VOD)</span>
+          <div className="flex gap-2 flex-wrap">
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submitUrl(); } }}
+              placeholder="Paste a video URL — it downloads, transcribes, detects clips and renders 9:16"
+              className="flex-1 min-w-[260px] px-3 py-2 rounded-lg surface border outline-none text-sm"
+              style={{ borderColor: "var(--border)" }}
+            />
+            <Button onClick={submitUrl} disabled={urlBusy || !url.trim()}>
+              {urlBusy ? "Fetching…" : "Clip from link"}
+            </Button>
+          </div>
+          <p className="text-[11px] mt-1.5" style={{ color: "var(--muted)" }}>
+            Uses the settings above. Great for grabbing a specific stream VOD on demand.
+            {urlMsg && <span className="ml-1" style={{ color: "var(--text)" }}>{urlMsg}</span>}
+          </p>
+        </div>
+
         <div
           onDragOver={(e) => {
             e.preventDefault();
