@@ -213,6 +213,15 @@ const EnvSchema = z.object({
   DISCOVERY_SUBREDDITS: z.string().default("GTA6,GTA,LivestreamFail,GamingClips,gaming"),
   DISCOVERY_POLL_MIN: z.coerce.number().min(1).default(15),
   DISCOVERY_MAX_AGE_H: z.coerce.number().min(1).default(24),
+  // Twitch discovery (top clips of a category). Set client id/secret to enable.
+  TWITCH_CLIENT_ID: z.string().optional().default(""),
+  TWITCH_CLIENT_SECRET: z.string().optional().default(""),
+  /** Twitch category names to watch (comma-separated). GTA 6's category. */
+  TWITCH_GAMES: z.string().default("Grand Theft Auto VI"),
+  // YouTube discovery (most-viewed recent uploads per query). Set the API key to enable.
+  YOUTUBE_API_KEY: z.string().optional().default(""),
+  /** YouTube search queries to watch (comma-separated). */
+  YOUTUBE_QUERIES: z.string().default("GTA 6,GTA VI gameplay"),
 
   BETTER_AUTH_SECRET: z.string().default("dev-only-secret-change-me"),
   /** Key for encrypting vault secrets (account passwords). Falls back to BETTER_AUTH_SECRET. */

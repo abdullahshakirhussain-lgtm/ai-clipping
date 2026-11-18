@@ -25,7 +25,7 @@ import {
   type VideoProvider,
 } from "@clipfactory/ai";
 import { createRepositories, getPrisma, type Repositories } from "@clipfactory/db";
-import { MockFeedProvider, RedditProvider, type SourceFeedProvider } from "@clipfactory/discovery";
+import { MockFeedProvider, RedditProvider, TwitchProvider, YouTubeProvider, type SourceFeedProvider } from "@clipfactory/discovery";
 import { MockDownloader, YtDlpDownloader, type DownloadProvider } from "@clipfactory/media";
 import {
   InstagramPublisher,
@@ -103,19 +103,36 @@ export interface Container {
  */
 function buildFeedProviders(env: Env, logger: Logger): SourceFeedProvider[] {
   if (!env.DISCOVERY_ENABLED) return [];
-  const subreddits = env.DISCOVERY_SUBREDDITS.split(",").map((s) => s.trim()).filter(Boolean);
+  const csv = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+  const providers: SourceFeedProvider[] = [];
+
   if (env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET) {
+    const subreddits = csv(env.DISCOVERY_SUBREDDITS);
     logger.info({ subreddits: subreddits.length }, "discovery: Reddit provider");
-    return [
-      new RedditProvider({
-        clientId: env.REDDIT_CLIENT_ID,
-        clientSecret: env.REDDIT_CLIENT_SECRET,
-        userAgent: env.REDDIT_USER_AGENT,
-        subreddits,
-      }),
-    ];
+    providers.push(new RedditProvider({
+      clientId: env.REDDIT_CLIENT_ID,
+      clientSecret: env.REDDIT_CLIENT_SECRET,
+      userAgent: env.REDDIT_USER_AGENT,
+      subreddits,
+    }));
   }
-  logger.info("discovery enabled without Reddit creds — using mock feed");
+  if (env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) {
+    const games = csv(env.TWITCH_GAMES);
+    logger.info({ games }, "discovery: Twitch provider");
+    providers.push(new TwitchProvider({
+      clientId: env.TWITCH_CLIENT_ID,
+      clientSecret: env.TWITCH_CLIENT_SECRET,
+      games,
+    }));
+  }
+  if (env.YOUTUBE_API_KEY) {
+    const queries = csv(env.YOUTUBE_QUERIES);
+    logger.info({ queries }, "discovery: YouTube provider");
+    providers.push(new YouTubeProvider({ apiKey: env.YOUTUBE_API_KEY, queries }));
+  }
+
+  if (providers.length > 0) return providers;
+  logger.info("discovery enabled without any source creds — using mock feed");
   return [new MockFeedProvider()];
 }
 
