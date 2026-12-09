@@ -1297,10 +1297,12 @@ export async function runStoryGenerate(ctx: PipelineContext, sourceVideoId: stri
     const thumbPath = join(workDir, "thumb.jpg");
     await extractSmartThumbnail(outPath, thumbPath);
 
-    // The video's NAME is the topic that drove the script — the thing the user
-    // picked/typed — not the model's invented `story.title`, which reads as
-    // clickbait that has nothing to do with the script. One source of truth.
-    const displayTitle = spec.topic.trim() || story.title;
+    // The published TITLE is now the architect's curiosity-gap `story.title`
+    // (written faithful to the actual script — see writeStory's title schema),
+    // because a plain topic label ("A Japanese Village in 1700") is exactly what
+    // buried these in the feed. Fall back to the topic only if the model returned
+    // nothing usable.
+    const displayTitle = (story.title ?? "").trim() || spec.topic.trim();
     const [clip] = await ctx.repos.clips.createMany([
       {
         sourceVideoId,
