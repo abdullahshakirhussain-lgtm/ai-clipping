@@ -850,28 +850,51 @@ export async function assembleSlideshow(input: {
             // run zoompan there, and scale down — the per-frame rounding is now
             // half a pixel at final size, so the push reads smooth instead of vibrating.
             "-vf",
-            `scale=${width * 2}:${height * 2}:force_original_aspect_ratio=increase,crop=${width * 2}:${height * 2},setsar=1,` +
+            // zoompan at the TARGET size, NOT a 2x intermediate. The old 2x
+            // upscale made each frame width*2 x height*2 (e.g. 2160x3840), which
+            // OOM'd / failed the encode on the constrained container — and the
+            // catch below then silently swapped in a blank WHITE card for EVERY
+            // slide (the "no images" bug). 1x is light enough to actually run.
+            `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1,` +
               `zoompan=z='min(zoom+${step}\\,1.06)':d=${frames}:` +
-              `x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${width * 2}x${height * 2}:fps=${fps},` +
-              `scale=${width}:${height},format=yuv420p`,
+              `x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${width}x${height}:fps=${fps},` +
+              `format=yuv420p`,
             "-frames:v", String(frames),
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p",
             "-threads", "1", join(workDir, seg),
           ],
           { cwd: workDir, timeoutMs: 3 * 60 * 1000 },
         );
-      } catch {
-        // Any bad frame degrades to a still card of the right size, not a dead render.
-        await run(
-          bin("ffmpeg"),
-          [
-            "-y", "-threads", "1", "-f", "lavfi", "-t", dur.toFixed(3),
-            "-i", `color=white:size=${width}x${height}:rate=${fps}`,
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p",
-            "-threads", "1", join(workDir, seg),
-          ],
-          { cwd: workDir, timeoutMs: 60 * 1000 },
-        );
+      } catch (err) {
+        // Ken Burns failed for this slide — degrade to a STATIC card of the REAL
+        // image (cover-cropped, no push), NEVER a blank white frame (the old
+        // behaviour that silently wiped every picture). Log the reason so it's
+        // visible in the deploy logs instead of vanishing.
+        console.warn(`[slideshow] ken-burns seg ${i} failed; using static real image. reason: ${String(err).slice(0, 220)}`);
+        try {
+          await run(
+            bin("ffmpeg"),
+            [
+              "-y", "-threads", "1", "-loop", "1", "-t", dur.toFixed(3), "-i", slides[i]!.imageFile,
+              "-vf", `${coverCrop},fps=${fps},format=yuv420p`,
+              "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p",
+              "-threads", "1", join(workDir, seg),
+            ],
+            { cwd: workDir, timeoutMs: 60 * 1000 },
+          );
+        } catch (err2) {
+          console.warn(`[slideshow] static fallback seg ${i} also failed; using white. reason: ${String(err2).slice(0, 160)}`);
+          await run(
+            bin("ffmpeg"),
+            [
+              "-y", "-threads", "1", "-f", "lavfi", "-t", dur.toFixed(3),
+              "-i", `color=white:size=${width}x${height}:rate=${fps}`,
+              "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p",
+              "-threads", "1", join(workDir, seg),
+            ],
+            { cwd: workDir, timeoutMs: 60 * 1000 },
+          );
+        }
       }
       segs.push(seg);
     }
@@ -916,9 +939,10 @@ export async function assembleSlideshow(input: {
         ],
         { cwd: workDir, timeoutMs: 60 * 1000 },
       );
-    } catch {
+    } catch (err) {
       // A corrupt/truncated image (bad download, broken fallback bytes) must
       // degrade to a blank card, not sink a finished narration + N good frames.
+      console.warn(`[slideshow] static slide ${i} scale failed; using white. reason: ${String(err).slice(0, 200)}`);
       await run(
         bin("ffmpeg"),
         [
