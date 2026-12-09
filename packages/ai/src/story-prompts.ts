@@ -5,27 +5,18 @@
  */
 import type { ExpandImagePromptsInput, RefineImagePromptsInput, SuggestTopicsInput } from "./types.js";
 
-// Eras ordered by how well the channel's OWN data says they land: cosy,
-// recognisable European settings — Victorian/Georgian Britain above all — pull
-// far better than obscure ones, so the proven winners sit at the FRONT and get
-// weighted up in the "surprise me" seed below (the obscure tail still appears
-// for variety, just less often).
 const ERAS = [
-  "Victorian Britain", "Georgian Britain (1700s)", "the Regency era", "the age of sail",
-  "medieval Europe", "the Viking age", "Renaissance Italy", "the Dutch Golden Age",
-  "Tudor England", "Edwardian Britain", "ancient Rome", "ancient Greece",
-  "feudal Japan", "the American frontier (1800s)", "ancient Egypt",
+  "the Stone Age", "ancient Egypt", "ancient Rome", "ancient Greece", "the Viking age",
+  "medieval Europe", "feudal Japan", "the Aztec empire", "the Ottoman empire", "Qing-dynasty China",
+  "the Victorian era", "the American frontier (1800s)", "the age of sail", "WWII on the home front", "ancient Mesopotamia",
 ];
 // Wholesome, peaceful slices of daily life — the point is to make the past look
 // calm and inviting, so the grim aspects (death, plague, war, crime, sickness)
-// are deliberately left out. The channel's proven-winning angles — cosy trades,
-// self-sufficiency and home comfort — lead the list and get weighted up.
+// are deliberately left out.
 const ASPECTS = [
-  "a cosy trade or little shop (baker, bookseller, watchmaker, innkeeper)", "a self-sufficient farm or smallholding",
-  "keeping warm and cosy through winter", "a snowbound day spent indoors", "crafts and trades",
-  "cooking over the fire", "a market day", "family and home life", "a day by the river",
-  "farming and the seasons", "food and feasts", "friendship and neighbours",
-  "festivals and holidays", "childhood and play", "a quiet day's work",
+  "food and feasts", "a market day", "crafts and trades", "family and home life", "festivals and holidays",
+  "music and dancing", "work and a typical day", "childhood and play", "farming and the seasons", "cooking over the fire",
+  "friendship and neighbours", "games and pastimes", "keeping warm and cosy", "courtship and marriage", "a day by the river",
 ];
 const pick = <T>(a: T[], n: number) => [...a].sort(() => Math.random() - 0.5).slice(0, n);
 
@@ -50,17 +41,13 @@ Frame each as a simple curiosity: "A day in the life of …", "What … was actu
   }
 
   // No subject typed → spread across random eras/aspects for a "surprise me" mix.
-  // Weight the seed toward the proven front of each list (3 of 4 eras and 4 of 5
-  // aspects from the winning cluster) while keeping one wildcard for variety.
-  const seedEras = [...pick(ERAS.slice(0, 8), 3), ...pick(ERAS.slice(8), 1)].join(", ");
-  const seedAspects = [...pick(ASPECTS.slice(0, 6), 4), ...pick(ASPECTS.slice(6), 1)].join(", ");
+  const seedEras = pick(ERAS, 4).join(", ");
+  const seedAspects = pick(ASPECTS, 5).join(", ");
   return `Propose ${input.count} SCENARIO ideas for immersive, second-person history explainer videos — the kind that opens "Imagine you're a…" and reveals how something in the past actually was.
 
 Each idea pairs an ERA with an ASPECT OF LIFE, framed as a simple curiosity. Good shapes: "A day in the life of [person in an era]", "What happened if you [did X] in [era]", "How people [did X] before [Y]", "What [aspect] was actually like in [era]".
 
 MIX MAINSTREAM WITH NICHE: about HALF the ideas should be broadly interesting to anyone — familiar, "everyone wonders about this" topics (what a school day was like long ago, how people kept food from spoiling, how they told the time, what happened when you got a toothache) — and about half can be more niche/surprising. Do NOT make them all obscure; a wall of ultra-niche ideas is a fail.
-
-LEAN COSY + ASPIRATIONAL — this channel's winners are the lives people WISH they could step into: little trades and shops (a baker, a bookseller, a watchmaker), self-sufficient farms and cottages, snug winter days, and recognisable places a viewer can instantly picture (Victorian Britain, famous old cities). Favour those over bleak toil or obscure corners — the feeling to chase is "I'd love to live there".
 
 PLAIN WORDING — the idea itself must be in everyday language a normal person instantly gets. NO historical jargon or specialist terms in the idea ("What Florentine sumptuary law forbade" is bad; "What you were and weren't allowed to wear" is good). If someone would need to look up a word in the idea, reword it.
 
