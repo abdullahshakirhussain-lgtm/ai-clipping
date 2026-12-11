@@ -916,9 +916,12 @@ export async function assembleSlideshow(input: {
         ],
         { cwd: workDir, timeoutMs: 60 * 1000 },
       );
-    } catch {
+    } catch (err) {
       // A corrupt/truncated image (bad download, broken fallback bytes) must
       // degrade to a blank card, not sink a finished narration + N good frames.
+      // DIAGNOSTIC: surface the swallowed ffmpeg error + input so a white render
+      // can never again hide its cause in the logs.
+      console.warn(`[slideshow] slide ${i} scale FAILED (input=${slides[i]!.imageFile}); using white. reason: ${String(err).slice(0, 400)}`);
       await run(
         bin("ffmpeg"),
         [

@@ -1224,6 +1224,10 @@ export async function runStoryGenerate(ctx: PipelineContext, sourceVideoId: stri
             size: imageSize,
           });
           await fs.writeFile(imgFile, image);
+          // DIAGNOSTIC: a real gpt-image PNG is ~0.5-3MB; a near-blank/placeholder
+          // is tiny. Logging the first couple sizes tells us if the IMAGES are the
+          // problem (blank) vs the RENDER (white cards from a scale failure).
+          if (i < 3) ctx.logger.info({ sourceVideoId, shot: i, imageBytes: image.length }, "story image generated");
         }
       } catch (err) {
         // Grim beat prompts (corpses, dictators, plagues — normal for the
