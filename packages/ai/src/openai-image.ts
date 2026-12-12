@@ -116,9 +116,15 @@ export class OpenAiImageProvider implements ImageProvider {
       }
       if (res.ok) {
         const json = (await res.json()) as { data?: Array<{ b64_json?: string; url?: string }> };
-        const b64 = json.data?.[0]?.b64_json;
-        if (!b64) throw new Error("OpenAI image returned no b64_json");
-        return { image: Buffer.from(b64, "base64"), ext: "png" };
+        const datum = json.data?.[0];
+        if (datum?.b64_json) return { image: Buffer.from(datum.b64_json, "base64"), ext: "png" };
+        // dall-e returns a short-lived URL instead of inline bytes — download it.
+        if (datum?.url) {
+          const imgRes = await fetch(datum.url);
+          if (!imgRes.ok) throw new Error(`OpenAI image url download failed (${imgRes.status})`);
+          return { image: Buffer.from(await imgRes.arrayBuffer()), ext: "png" };
+        }
+        throw new Error("OpenAI image returned neither b64_json nor url");
       }
       const detail = await res.text().catch(() => "");
       lastErr = new Error(`OpenAI image failed (${res.status}): ${detail.slice(0, 200)}`);
@@ -140,12 +146,14 @@ export class OpenAiImageProvider implements ImageProvider {
    */
   private requestBody(model: string, prompt: string, size?: string): Record<string, unknown> {
     if (model.startsWith("dall-e")) {
+      // NB: no response_format. OpenAI's current Images API rejects it
+      // ("Unknown parameter: 'response_format'"); dall-e returns a `url` which
+      // the caller downloads. gpt-image returns b64_json directly.
       return {
         model,
         prompt,
         size: dalleSize(size),
         quality: this.quality === "high" ? "hd" : "standard",
-        response_format: "b64_json",
         n: 1,
       };
     }
