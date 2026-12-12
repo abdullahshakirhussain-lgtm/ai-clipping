@@ -62,7 +62,10 @@ const EnvSchema = z.object({
   // "fal" = FLUX.1 schnell (cheapest, but won't render true stick figures,
   // needs FAL_KEY); "mock" draws solid cards so the pipeline runs keyless.
   IMAGE_PROVIDER: z.enum(["mock", "openai", "fal"]).default("mock"),
-  OPENAI_IMAGE_MODEL: z.string().default("gpt-image-1-mini"),
+  // gpt-image-1 is the real base model (gpt-image-1-mini is not available on all
+  // accounts and 400s as "model does not exist"). If the account can't use a
+  // gpt-image model at all, the provider auto-falls back to dall-e-3.
+  OPENAI_IMAGE_MODEL: z.string().default("gpt-image-1"),
   // Quality tier for the OpenAI image model. "low" keeps a 15-beat story at
   // ~$0.09; "medium" (~$0.22) is sharper; "high"/"auto" cost far more.
   // medium, not low: low renders soft, vague detail — a big part of why

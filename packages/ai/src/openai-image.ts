@@ -30,10 +30,19 @@ export interface OpenAiImageOptions {
 export class OpenAiImageProvider implements ImageProvider {
   private readonly model: string;
   private readonly quality: OpenAiImageQuality;
+  /**
+   * The model actually used for requests. Starts as the configured model and
+   * switches permanently to the DALL·E fallback the first time the configured
+   * model comes back unavailable for this account (e.g. a gpt-image model the
+   * org isn't verified for, or a retired/misspelled model id). Caching it means
+   * only the first frame of a video pays the failed probe, not all N.
+   */
+  private activeModel: string;
 
   constructor(private readonly opts: OpenAiImageOptions) {
-    this.model = opts.model || "gpt-image-1-mini";
+    this.model = opts.model || "gpt-image-1";
     this.quality = opts.quality || "low";
+    this.activeModel = this.model;
   }
 
   /**
@@ -63,6 +72,30 @@ export class OpenAiImageProvider implements ImageProvider {
         console.warn(`[image] edit-from-previous-frame failed, drawing fresh: ${String(err).slice(0, 200)}`);
       }
     }
+    try {
+      return await this.generateWith(this.activeModel, input);
+    } catch (err) {
+      // The configured model is unusable for this account (a gpt-image model the
+      // org isn't verified for, or a retired/misspelled id → 400 "model does not
+      // exist"). Switch to the always-available DALL·E model for this frame and
+      // every one after it, so a bad model id can never silently blank a video.
+      if (this.activeModel !== DALLE_FALLBACK && isModelUnavailable(err)) {
+        console.warn(
+          `[image] model "${this.activeModel}" unavailable for this account ` +
+            `(${String(err).slice(0, 160)}); falling back to ${DALLE_FALLBACK} for the rest of this video`,
+        );
+        this.activeModel = DALLE_FALLBACK;
+        return await this.generateWith(DALLE_FALLBACK, input);
+      }
+      throw err;
+    }
+  }
+
+  /** One model's generation with transient-error (429/5xx/network) retries. */
+  private async generateWith(
+    model: string,
+    input: { prompt: string; size?: string },
+  ): Promise<{ image: Buffer; ext: "png" }> {
     const MAX_ATTEMPTS = 3;
     let lastErr: unknown = new Error("OpenAI image: no attempts made");
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -74,13 +107,7 @@ export class OpenAiImageProvider implements ImageProvider {
             Authorization: `Bearer ${this.opts.apiKey}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            model: this.model,
-            prompt: input.prompt,
-            size: input.size || "1024x1536",
-            quality: this.quality,
-            n: 1,
-          }),
+          body: JSON.stringify(this.requestBody(model, input.prompt, input.size)),
         });
       } catch (err) {
         lastErr = err; // network blip — retry
@@ -105,13 +132,34 @@ export class OpenAiImageProvider implements ImageProvider {
   }
 
   /**
+   * Build the generations request body for a model family. gpt-image-* and
+   * dall-e-* share the endpoint but diverge on parameters: dall-e-3 accepts only
+   * a fixed set of sizes, uses "standard"/"hd" quality, and returns a URL unless
+   * response_format is "b64_json"; gpt-image-* reject response_format and take
+   * tiered quality + the 2:3 portrait size directly.
+   */
+  private requestBody(model: string, prompt: string, size?: string): Record<string, unknown> {
+    if (model.startsWith("dall-e")) {
+      return {
+        model,
+        prompt,
+        size: dalleSize(size),
+        quality: this.quality === "high" ? "hd" : "standard",
+        response_format: "b64_json",
+        n: 1,
+      };
+    }
+    return { model, prompt, size: size || "1024x1536", quality: this.quality, n: 1 };
+  }
+
+  /**
    * Edit an existing frame forward: POST /v1/images/edits, multipart/form-data
    * (the edits endpoint takes form fields, not JSON). gpt-image models return
    * b64_json by default, so no response_format is sent.
    */
   private async edit(prompt: string, reference: Buffer, size?: string): Promise<{ image: Buffer; ext: "png" }> {
     const form = new FormData();
-    form.append("model", this.model);
+    form.append("model", this.activeModel);
     form.append("prompt", prompt);
     form.append("size", size || "1024x1536");
     form.append("quality", this.quality);
@@ -135,6 +183,37 @@ export class OpenAiImageProvider implements ImageProvider {
     if (!b64) throw new Error("OpenAI image edit returned no b64_json");
     return { image: Buffer.from(b64, "base64"), ext: "png" };
   }
+}
+
+/**
+ * Always-available fallback image model. DALL·E 3 needs no org verification, so
+ * it works on any account with image credits — the safety net when a configured
+ * gpt-image model is unavailable.
+ */
+const DALLE_FALLBACK = "dall-e-3";
+
+/** Map any requested size to the nearest size DALL·E 3 actually supports. */
+function dalleSize(size?: string): "1024x1024" | "1792x1024" | "1024x1792" {
+  const [w, h] = (size || "1024x1536").split("x").map(Number);
+  if (w && h && h > w) return "1024x1792"; // portrait (9:16 shorts)
+  if (w && h && w > h) return "1792x1024"; // landscape
+  return "1024x1024";
+}
+
+/**
+ * True when an error means the model id itself is unusable for this account —
+ * a 400 "model does not exist"/invalid model, or a 403 org-not-verified — as
+ * opposed to a transient or content error. These are the only cases where
+ * switching models (rather than retrying the same one) is the right response.
+ */
+function isModelUnavailable(err: unknown): boolean {
+  const m = String(err);
+  const modelDoesNotExist =
+    /\(400\)/.test(m) &&
+    /model/i.test(m) &&
+    /(does not exist|invalid_value|not found|unsupported|invalid model)/i.test(m);
+  const notVerified = /\(403\)/.test(m) && /(verif|not have access|must be|do not have access)/i.test(m);
+  return modelDoesNotExist || notVerified;
 }
 
 function sleep(ms: number): Promise<void> {
